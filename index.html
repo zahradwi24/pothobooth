@@ -1,0 +1,599 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Digital Photobooth - Danil & Devi</title>
+  <style>
+    :root {
+      --navy: #0f1e36;
+      --navy-light: #1c3154;
+      --silver: #cbd5e1;
+      --cream: #f8f5f0;
+      --accent: #38bdf8;
+    }
+
+    * { box-sizing: border-box; font-family: 'Segoe UI', system-ui, sans-serif; }
+    body {
+      margin: 0;
+      background: var(--navy);
+      color: var(--cream);
+      display: flex;
+      flex-direction: column;
+      min-height: 100vh;
+    }
+
+    header {
+      background: var(--navy-light);
+      padding: 12px 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid rgba(203, 213, 225, 0.2);
+    }
+    header h1 { margin: 0; font-size: 1.2rem; letter-spacing: 1px; }
+
+    .camera-bar {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+    }
+    select, input {
+      padding: 8px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--silver);
+      background: var(--navy);
+      color: #fff;
+      font-size: 0.9rem;
+    }
+
+    .main-container {
+      display: grid;
+      grid-template-columns: 1.4fr 1fr;
+      gap: 20px;
+      padding: 20px;
+      flex: 1;
+    }
+
+    @media (max-width: 900px) {
+      .main-container { grid-template-columns: 1fr; }
+    }
+
+    /* Area Kamera */
+    .camera-box {
+      background: #000;
+      border-radius: 16px;
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      aspect-ratio: 4 / 3;
+      border: 2px solid var(--silver);
+    }
+    video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      transform: scaleX(-1); /* Efek cermin */
+    }
+    video.no-mirror { transform: scaleX(1); }
+
+    #countdown {
+      position: absolute;
+      font-size: 6rem;
+      font-weight: bold;
+      color: #fff;
+      text-shadow: 0 4px 20px rgba(0,0,0,0.8);
+      display: none;
+    }
+    #flash {
+      position: absolute;
+      inset: 0;
+      background: #fff;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.15s ease-out;
+    }
+    .shot-indicator {
+      position: absolute;
+      top: 15px;
+      left: 15px;
+      background: rgba(15, 30, 54, 0.85);
+      padding: 6px 14px;
+      border-radius: 20px;
+      font-weight: bold;
+      border: 1px solid var(--silver);
+    }
+
+    /* Kontrol & Frame */
+    .controls-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 15px;
+      background: var(--navy-light);
+      padding: 18px;
+      border-radius: 16px;
+      border: 1px solid rgba(203, 213, 225, 0.2);
+    }
+
+    .frame-selector {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+    }
+    .frame-option {
+      background: var(--navy);
+      border: 2px solid transparent;
+      border-radius: 10px;
+      padding: 10px;
+      text-align: center;
+      cursor: pointer;
+      font-size: 0.85rem;
+      font-weight: 600;
+    }
+    .frame-option.active {
+      border-color: var(--accent);
+      background: rgba(56, 189, 248, 0.15);
+    }
+
+    .preview-wrapper {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      background: #091221;
+      border-radius: 12px;
+      padding: 10px;
+      min-height: 280px;
+    }
+    #resultCanvas {
+      max-height: 360px;
+      width: auto;
+      border-radius: 6px;
+      box-shadow: 0 6px 18px rgba(0,0,0,0.5);
+    }
+
+    .btn-group {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    button {
+      padding: 14px;
+      border: none;
+      border-radius: 10px;
+      font-weight: bold;
+      font-size: 1rem;
+      cursor: pointer;
+      transition: 0.2s;
+    }
+    .btn-primary { background: var(--accent); color: #0f172a; grid-column: span 2; font-size: 1.1rem; }
+    .btn-secondary { background: var(--silver); color: var(--navy); }
+    .btn-wa { background: #22c55e; color: #fff; grid-column: span 2; }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    .wa-box {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      border-top: 1px solid rgba(255,255,255,0.15);
+      padding-top: 12px;
+    }
+    .wa-box input {
+      width: 100%;
+      font-size: 1.05rem;
+      padding: 12px;
+    }
+    #statusMsg {
+      font-size: 0.9rem;
+      color: #fde047;
+      text-align: center;
+      min-height: 20px;
+    }
+
+    /* KHUSUS CETAK PRINTER THERMAL (58mm / 80mm) */
+    #printArea { display: none; }
+    @media print {
+      body * { visibility: hidden; }
+      #printArea, #printArea * { visibility: visible; }
+      #printArea {
+        display: block !important;
+        position: fixed;
+        left: 0;
+        top: 0;
+        width: 100%;
+        text-align: center;
+      }
+      #printImage {
+        width: 100%;
+        max-width: 72mm; /* Pas untuk thermal 80mm, otomatis mengecil di 58mm */
+        height: auto;
+      }
+      @page {
+        margin: 0;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <h1>PHOTOBOOTH STUDIO</h1>
+    <div class="camera-bar">
+      <select id="cameraSelect" title="Pilih Webcam / Kamera"></select>
+      <button class="btn-secondary" style="padding: 8px 12px; font-size: 0.8rem;" onclick="toggleMirror()">Mirror</button>
+    </div>
+  </header>
+
+  <div class="main-container">
+    <!-- Kiri: Live Kamera -->
+    <div>
+      <div class="camera-box">
+        <video id="video" autoplay playsinline></video>
+        <div class="shot-indicator" id="shotCounter">Siap (0 / 4 Foto)</div>
+        <div id="countdown">3</div>
+        <div id="flash"></div>
+      </div>
+    </div>
+
+    <!-- Kanan: Pilihan Frame, Hasil & Kirim WA -->
+    <div class="controls-panel">
+      <div>
+        <div style="font-size: 0.85rem; margin-bottom: 6px; color: var(--silver);">1. Pilih Desain Frame:</div>
+        <div class="frame-selector" id="frameSelector"></div>
+      </div>
+
+      <div class="preview-wrapper">
+        <canvas id="resultCanvas" width="600" height="1800"></canvas>
+      </div>
+
+      <div class="btn-group">
+        <button class="btn-primary" id="startBtn" onclick="startPhotoSession()">MULAI FOTO (4x)</button>
+        <button class="btn-secondary" id="printBtn" onclick="printThermal()" disabled>Cetak Thermal</button>
+        <button class="btn-secondary" id="resetBtn" onclick="resetSession()">Sesi Baru</button>
+      </div>
+
+      <div class="wa-box">
+        <div style="font-size: 0.85rem; color: var(--silver);">2. Kirim Link Google Drive ke WhatsApp:</div>
+        <input type="tel" id="waNumber" placeholder="Contoh: 081234567890" />
+        <button class="btn-wa" id="sendWaBtn" onclick="processAndSendWA()" disabled>Upload Drive & Kirim WhatsApp</button>
+        <div id="statusMsg"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Area Khusus Print -->
+  <div id="printArea">
+    <img id="printImage" alt="Hasil Cetak" />
+  </div>
+
+  <script>
+    // ==========================================
+    // KONFIGURASI API
+    // ==========================================
+    const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbz6ogYDTsnshnIklrY5wzCVKSELMxc3jswjZeogGiihCc-uH5BmOHcA7EKHOhyuSmnw/exec";
+    const FONNTE_TOKEN    = "X4YEnyPeysy8mqUQa5vz";
+    const EVENT_TITLE     = "DANIL & DEVI WEDDING";
+    const EVENT_DATE      = "26 - 27 MEI 2027";
+
+    // ==========================================
+    // DAFTAR FRAME (frame1.png - frame3.png)
+    // ==========================================
+    // Pastikan file frame1.png, frame2.png, dan frame3.png berada di folder yang sama dengan index.html
+    const FRAMES = [
+      { id: "frame1", name: "Frame 1", bg: "#0f1e36", border: "#cbd5e1", text: "#f8f5f0", overlaySrc: "frame1.png" },
+      { id: "frame2", name: "Frame 2", bg: "#f8f5f0", border: "#94a3b8", text: "#0f1e36", overlaySrc: "frame2.png" },
+      { id: "frame3", name: "Frame 3", bg: "#e2e8f0", border: "#1e293b", text: "#0f172a", overlaySrc: "frame3.png" }
+    ];
+
+    let selectedFrame = FRAMES[0];
+    let capturedPhotos = []; // Menyimpan 4 foto mentah (DataURL)
+    let isMirrored = true;
+    let currentStream = null;
+
+    const video = document.getElementById("video");
+    const canvas = document.getElementById("resultCanvas");
+    const ctx = canvas.getContext("2d");
+    const cameraSelect = document.getElementById("cameraSelect");
+
+    // Inisialisasi Pilihan Frame
+    function renderFrameOptions() {
+      const container = document.getElementById("frameSelector");
+      container.innerHTML = "";
+      FRAMES.forEach((f) => {
+        const div = document.createElement("div");
+        div.className = "frame-option" + (f.id === selectedFrame.id ? " active" : "");
+        div.innerText = f.name;
+        div.onclick = () => {
+          selectedFrame = f;
+          renderFrameOptions();
+          composeStrip();
+        };
+        container.appendChild(div);
+      });
+    }
+
+    // Deteksi Semua Kamera (Termasuk Webcam Tambahan USB OTG)
+    async function loadCameras() {
+      try {
+        const tempStream = await navigator.mediaDevices.getUserMedia({ video: true });
+        tempStream.getTracks().forEach(track => track.stop());
+
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        const videoDevices = devices.filter(d => d.kind === "videoinput");
+
+        cameraSelect.innerHTML = "";
+        videoDevices.forEach((device, idx) => {
+          const option = document.createElement("option");
+          option.value = device.deviceId;
+          option.text = device.label || `Kamera ${idx + 1}`;
+          cameraSelect.appendChild(option);
+        });
+
+        // Otomatis pilih webcam eksternal jika terdeteksi (biasanya urutan terakhir)
+        if (videoDevices.length > 1) {
+          cameraSelect.selectedIndex = videoDevices.length - 1;
+        }
+        startCamera(cameraSelect.value);
+      } catch (err) {
+        alert("Gagal mengakses kamera. Pastikan web dibuka lewat HTTPS (GitHub Pages/Netlify) dan izin kamera di browser aktif.\n\nDetail: " + err.message);
+      }
+    }
+
+    async function startCamera(deviceId) {
+      if (currentStream) {
+        currentStream.getTracks().forEach(track => track.stop());
+      }
+      try {
+        const constraints = {
+          video: {
+            deviceId: deviceId ? { exact: deviceId } : undefined,
+            width: { ideal: 1280 },
+            height: { ideal: 720 }
+          },
+          audio: false
+        };
+        currentStream = await navigator.mediaDevices.getUserMedia(constraints);
+        video.srcObject = currentStream;
+      } catch (err) {
+        console.error("Error startCamera:", err);
+        alert("Kamera tidak bisa dibuka: " + err.message);
+      }
+    }
+
+    cameraSelect.onchange = () => startCamera(cameraSelect.value);
+
+    function toggleMirror() {
+      isMirrored = !isMirrored;
+      video.classList.toggle("no-mirror", !isMirrored);
+    }
+
+    // Proses Pengambilan 4 Foto Otomatis
+    async function startPhotoSession() {
+      capturedPhotos = [];
+      document.getElementById("startBtn").disabled = true;
+      document.getElementById("printBtn").disabled = true;
+      document.getElementById("sendWaBtn").disabled = true;
+      document.getElementById("statusMsg").innerText = "";
+
+      for (let i = 1; i <= 4; i++) {
+        document.getElementById("shotCounter").innerText = `Bersiap Foto ${i} / 4`;
+        await runCountdown(3);
+        triggerFlash();
+        const photoData = snapSingleFrame();
+        capturedPhotos.push(photoData);
+        document.getElementById("shotCounter").innerText = `Tersimpan ${i} / 4 Foto`;
+        await composeStrip();
+        if (i < 4) await sleep(1000);
+      }
+
+      document.getElementById("shotCounter").innerText = "Selesai (4 / 4 Foto)";
+      document.getElementById("startBtn").disabled = false;
+      document.getElementById("printBtn").disabled = false;
+      document.getElementById("sendWaBtn").disabled = false;
+    }
+
+    function runCountdown(seconds) {
+      return new Promise((resolve) => {
+        const cdEl = document.getElementById("countdown");
+        cdEl.style.display = "block";
+        let current = seconds;
+        cdEl.innerText = current;
+
+        const timer = setInterval(() => {
+          current--;
+          if (current > 0) {
+            cdEl.innerText = current;
+          } else {
+            clearInterval(timer);
+            cdEl.style.display = "none";
+            resolve();
+          }
+        }, 900);
+      });
+    }
+
+    function triggerFlash() {
+      const flash = document.getElementById("flash");
+      flash.style.opacity = "1";
+      setTimeout(() => { flash.style.opacity = "0"; }, 150);
+    }
+
+    function snapSingleFrame() {
+      const tempCanvas = document.createElement("canvas");
+      tempCanvas.width = 800;
+      tempCanvas.height = 600;
+      const tCtx = tempCanvas.getContext("2d");
+
+      if (isMirrored) {
+        tCtx.translate(tempCanvas.width, 0);
+        tCtx.scale(-1, 1);
+      }
+      tCtx.drawImage(video, 0, 0, tempCanvas.width, tempCanvas.height);
+      return tempCanvas.toDataURL("image/jpeg", 0.92);
+    }
+
+    // Gabungkan 4 Foto + Frame ke Canvas (Ukuran Strip 600 x 1800 px)
+    async function composeStrip() {
+      const W = 600;
+      const H = 1800;
+      canvas.width = W;
+      canvas.height = H;
+
+      // Background dasar (terlihat jika file PNG belum di-upload atau ada area transparan)
+      ctx.fillStyle = selectedFrame.bg;
+      ctx.fillRect(0, 0, W, H);
+
+      // Slot 4 Foto (rasio 4:3 -> 520 x 375 px per foto)
+      const photoW = 520;
+      const photoH = 375;
+      const startX = (W - photoW) / 2;
+      const startY = 45;
+      const gapY = 20;
+
+      for (let i = 0; i < 4; i++) {
+        const y = startY + i * (photoH + gapY);
+        if (capturedPhotos[i]) {
+          const img = await loadImage(capturedPhotos[i]);
+          ctx.drawImage(img, startX, y, photoW, photoH);
+        } else {
+          ctx.fillStyle = "rgba(148, 163, 184, 0.2)";
+          ctx.fillRect(startX, y, photoW, photoH);
+          ctx.fillStyle = selectedFrame.text;
+          ctx.font = "bold 24px sans-serif";
+          ctx.textAlign = "center";
+          ctx.fillText(`FOTO ${i + 1}`, W / 2, y + photoH / 2);
+        }
+      }
+
+      // Timpa dengan desain frame PNG (frame1.png / frame2.png / frame3.png)
+      let overlayLoaded = false;
+      if (selectedFrame.overlaySrc) {
+        try {
+          const overlayImg = await loadImage(selectedFrame.overlaySrc);
+          ctx.drawImage(overlayImg, 0, 0, W, H);
+          overlayLoaded = true;
+        } catch (e) {
+          console.warn("File frame PNG belum ditemukan, memakai bingkai cadangan:", selectedFrame.overlaySrc);
+        }
+      }
+
+      // Cadangan bingkai & teks jika file PNG belum di-upload ke folder
+      if (!overlayLoaded) {
+        ctx.strokeStyle = selectedFrame.border;
+        ctx.lineWidth = 8;
+        ctx.strokeRect(14, 14, W - 28, H - 28);
+
+        ctx.fillStyle = selectedFrame.text;
+        ctx.textAlign = "center";
+        ctx.font = "bold 26px Georgia, serif";
+        ctx.fillText(EVENT_TITLE, W / 2, 1685);
+        ctx.font = "18px sans-serif";
+        ctx.fillText(EVENT_DATE, W / 2, 1720);
+      }
+    }
+
+    // Cetak Langsung ke Printer Thermal Tablet
+    function printThermal() {
+      const printImg = document.getElementById("printImage");
+      printImg.src = canvas.toDataURL("image/png");
+      printImg.onload = () => {
+        window.print();
+      };
+    }
+
+    // Upload ke Google Drive (Folder Unik) & Kirim WhatsApp Otomatis
+    async function processAndSendWA() {
+      const rawPhone = document.getElementById("waNumber").value.trim();
+      if (!rawPhone) {
+        alert("Masukkan nomor WhatsApp tamu terlebih dahulu!");
+        return;
+      }
+
+      // Format nomor ke 628xxx
+      let formattedPhone = rawPhone.replace(/[^0-9]/g, "");
+      if (formattedPhone.startsWith("0")) {
+        formattedPhone = "62" + formattedPhone.slice(1);
+      }
+
+      const statusEl = document.getElementById("statusMsg");
+      const sendBtn = document.getElementById("sendWaBtn");
+      sendBtn.disabled = true;
+      statusEl.innerText = "Mengunggah 4 foto & membuat folder Google Drive...";
+
+      try {
+        // 1. Kirim ke Google Apps Script
+        const payload = {
+          sessionId: formattedPhone.slice(-4) + "_" + Math.floor(100 + Math.random() * 900),
+          combinedImage: canvas.toDataURL("image/png"),
+          photos: capturedPhotos
+        };
+
+        const driveRes = await fetch(APPS_SCRIPT_URL, {
+          method: "POST",
+          body: JSON.stringify(payload)
+        });
+        const driveData = await driveRes.json();
+
+        if (driveData.status !== "success") {
+          throw new Error(driveData.message || "Gagal upload ke Google Drive");
+        }
+
+        statusEl.innerText = "Drive siap! Mengirim tautan ke WhatsApp...";
+
+        // 2. Kirim Tautan Folder via API Fonnte
+        const waMessage = `Halo! Terima kasih sudah berfoto di *${EVENT_TITLE}*.\n\nBerikut tautan Google Drive khusus berisi 4 foto & frame sesi Anda:\n${driveData.folderUrl}\n\n_Catatan: Simpan/unduh foto Anda kapan saja._`;
+
+        const formData = new FormData();
+        formData.append("target", formattedPhone);
+        formData.append("message", waMessage);
+
+        const waRes = await fetch("https://api.fonnte.com/send", {
+          method: "POST",
+          headers: { "Authorization": FONNTE_TOKEN },
+          body: formData
+        });
+        const waResult = await waRes.json();
+
+        if (waResult.status) {
+          statusEl.innerText = "Berhasil! Link Drive terkirim ke WhatsApp " + rawPhone;
+        } else {
+          statusEl.innerText = "Drive tersimpan, namun WA gagal: " + (waResult.reason || "Cek token Fonnte");
+        }
+      } catch (error) {
+        statusEl.innerText = "Terjadi kesalahan: " + error.message;
+      } finally {
+        sendBtn.disabled = false;
+      }
+    }
+
+    function resetSession() {
+      capturedPhotos = [];
+      document.getElementById("waNumber").value = "";
+      document.getElementById("statusMsg").innerText = "";
+      document.getElementById("shotCounter").innerText = "Siap (0 / 4 Foto)";
+      document.getElementById("printBtn").disabled = true;
+      document.getElementById("sendWaBtn").disabled = true;
+      composeStrip();
+    }
+
+    function loadImage(src) {
+      return new Promise((res, rej) => {
+        const img = new Image();
+        img.onload = () => res(img);
+        img.onerror = rej;
+        img.src = src;
+      });
+    }
+
+    function sleep(ms) {
+      return new Promise(r => setTimeout(r, ms));
+    }
+
+    // Jalankan saat halaman dibuka
+    renderFrameOptions();
+    composeStrip();
+    loadCameras();
+  </script>
+</body>
+</html>
